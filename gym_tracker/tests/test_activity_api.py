@@ -20,7 +20,7 @@ TestSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=test_eng
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
     Base.metadata.create_all(bind=test_engine)
     db = TestSessionLocal()
     # Seed category/field/activity + an admin and a client user + a purchase
@@ -48,7 +48,10 @@ def client():
     main.app.dependency_overrides[main.get_db] = override_get_db
     c = TestClient(main.app)
     c._ids = ids
+    monkeypatch.setenv("DEV_LOGIN", "1")
+    monkeypatch.setenv("DEV_LOGIN_EMAIL", "u@x.com")
     try:
+        assert c.get("/dev/login", follow_redirects=False).status_code == 307
         yield c
     finally:
         main.app.dependency_overrides.clear()
@@ -71,10 +74,10 @@ def test_list_activities_filtered(client):
 
 
 def test_admin_endpoints_require_admin(client):
-    # No session user -> require_admin raises 401
+    # Logged in as a non-admin -> require_admin raises 403
     r = client.post("/api/admin/categories", json={"name": "Yoga"},
                     headers={"accept": "application/json"})
-    assert r.status_code in (401, 403)
+    assert r.status_code == 403
 
 
 def test_admin_create_category_and_field(client):
@@ -114,8 +117,8 @@ def test_admin_activities_page_renders(client):
 
     main.app.dependency_overrides[main.require_admin] = fake_admin
     try:
-        # accept: application/json bypasses LoginRequiredMiddleware so the
-        # route handler (and its require_admin override) actually runs.
+        # The client is logged in as a non-admin; the require_admin override
+        # supplies the admin user.
         r = client.get("/admin/activities", headers={"accept": "application/json"})
         assert r.status_code == 200, r.text
         assert "Strength" in r.text  # seeded category is rendered

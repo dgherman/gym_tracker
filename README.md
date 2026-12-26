@@ -10,6 +10,11 @@ Simple gym sessions tracker
 - **Admin Tools**: Manage trainers, packages, and the activity library (categories, metric fields, deactivation).
 
 ## Changelog
+### 2026-12-26 - Security fix: login bypass
+- Requests sending `Accept: application/json` no longer skip the login check. Without a session they now get `401`; browsers are still redirected to `/login`.
+- Session, purchase, history, summary, trainer, package, category and activity handlers now also require a login themselves (`require_login`), so they cannot run without a user.
+- The login check uses the raw request path, so a forged `Host` header cannot make a private path look public.
+
 ### 2026-11-20 - Weekly image rebuild
 - CI now also runs every Monday (and on demand) and rebuilds `gym-tracker-app:latest` from `main` with a freshly pulled `python:3.11-slim` base, so OS security patches reach the image without a code change.
 

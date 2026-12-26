@@ -94,7 +94,9 @@ def _record_activity(user_id, session_factory=None):
 
 class LoginRequiredMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        path = request.url.path
+        # Use the raw ASGI path: request.url is rebuilt from the client-supplied
+        # Host header, so a forged Host could make a private path look public.
+        path = request.scope["path"]
         is_public = path in PUBLIC_PATHS or path.startswith("/static/")
 
         # Record activity for any authenticated session -- including JSON API
@@ -111,13 +113,11 @@ class LoginRequiredMiddleware(BaseHTTPMiddleware):
         if is_public:
             return await call_next(request)
 
-        # Let API clients that ask for JSON continue (you can add JSON 401 deps if desired)
-        accepts = request.headers.get("accept", "")
-        if accepts.startswith("application/json"):
-            return await call_next(request)
-
-        # Enforce login for browser traffic
-        if not request.session.get("user_id"):
+        # Deny by default. The Accept header only picks the shape of the refusal
+        # (401 for API clients, login redirect for browsers); it never grants access.
+        if not user_id:
+            if "application/json" in request.headers.get("accept", ""):
+                return JSONResponse({"detail": "Login required"}, status_code=401)
             return RedirectResponse("/login")
 
         return await call_next(request)
@@ -156,6 +156,18 @@ def get_db():
 def get_current_user(request: Request, db: Session) -> models.User | None:
     user_id = request.session.get("user_id")
     return db.get(models.User, user_id) if user_id else None
+
+def require_login(request: Request) -> int:
+    """Dependency that rejects requests without a logged-in session.
+
+    Backs up LoginRequiredMiddleware: the crud helpers treat ``user_id=None`` as
+    "unscoped", so these handlers must never run without a user.
+    """
+    user_id = request.session.get("user_id")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Login required")
+    return user_id
+
 
 def require_admin(request: Request, db: Session = Depends(get_db)) -> models.User:
     """Dependency that requires admin role."""
@@ -333,8 +345,8 @@ def invite_confirm(request: Request, db: Session = Depends(get_db)):
 # -------------------------------------------------------------
 # Summary endpoint (scoped)
 # -------------------------------------------------------------
-@app.get("/summary")
-@app.get("/summary/")
+@app.get("/summary", dependencies=[Depends(require_login)])
+@app.get("/summary/", dependencies=[Depends(require_login)])
 def summary(request: Request, db: Session = Depends(get_db)):
     user_id = request.session.get("user_id")
     return crud.get_summary(db, user_id=user_id)
@@ -342,7 +354,7 @@ def summary(request: Request, db: Session = Depends(get_db)):
 # -------------------------------------------------------------
 # Log a new session (writes user id)
 # -------------------------------------------------------------
-@app.post("/sessions/", response_model=schemas.Session)
+@app.post("/sessions/", response_model=schemas.Session, dependencies=[Depends(require_login)])
 def create_session(
     request: Request,
     session_in: schemas.SessionCreate,
@@ -370,7 +382,7 @@ def create_session(
 # -------------------------------------------------------------
 # Buy a new purchase pack (writes user id)
 # -------------------------------------------------------------
-@app.post("/purchases/", response_model=schemas.Purchase)
+@app.post("/purchases/", response_model=schemas.Purchase, dependencies=[Depends(require_login)])
 def create_purchase(
     request: Request,
     data: schemas.PurchaseCreate,
@@ -386,7 +398,7 @@ def create_purchase(
 # -------------------------------------------------------------
 # History data endpoints (JSON, scoped)
 # -------------------------------------------------------------
-@app.get("/history/sessions/", response_model=List[schemas.Session])
+@app.get("/history/sessions/", response_model=List[schemas.Session], dependencies=[Depends(require_login)])
 def history_sessions(
     request: Request,
     start: Optional[datetime] = None,
@@ -396,7 +408,7 @@ def history_sessions(
     user_id = request.session.get("user_id")
     return crud.get_sessions(db, start, end, user_id=user_id)
 
-@app.get("/history/purchases/", response_model=List[schemas.Purchase])
+@app.get("/history/purchases/", response_model=List[schemas.Purchase], dependencies=[Depends(require_login)])
 def history_purchases(
     request: Request,
     start: Optional[datetime] = None,
@@ -409,7 +421,7 @@ def history_purchases(
 # -------------------------------------------------------------
 # History page (server-rendered, scoped)
 # -------------------------------------------------------------
-@app.get("/history", response_class=HTMLResponse)
+@app.get("/history", response_class=HTMLResponse, dependencies=[Depends(require_login)])
 def history_page(request: Request, db: Session = Depends(get_db)):
     user = get_current_user(request, db)
     sessions = crud.get_sessions(db, user_id=request.session.get("user_id"))
@@ -423,7 +435,7 @@ def history_page(request: Request, db: Session = Depends(get_db)):
 # -------------------------------------------------------------
 # AJAX API endpoints for editing and deleting (unchanged semantics)
 # -------------------------------------------------------------
-@app.post("/history/api/edit/session/{session_id}")
+@app.post("/history/api/edit/session/{session_id}", dependencies=[Depends(require_login)])
 async def api_edit_session(
     session_id: int,
     request: Request,
@@ -492,7 +504,7 @@ async def api_edit_session(
     return {"success": True}
 
 
-@app.post("/history/api/edit/purchase/{purchase_id}")
+@app.post("/history/api/edit/purchase/{purchase_id}", dependencies=[Depends(require_login)])
 async def api_edit_purchase(
     purchase_id: int,
     request: Request,
@@ -516,7 +528,7 @@ async def api_edit_purchase(
     db.commit()
     return {"success": True}
 
-@app.post("/history/api/delete/session/{session_id}")
+@app.post("/history/api/delete/session/{session_id}", dependencies=[Depends(require_login)])
 def api_delete_session(
     session_id: int,
     request: Request,
@@ -542,7 +554,7 @@ def api_delete_session(
     return {"success": True}
 
 
-@app.post("/history/api/delete/purchase/{purchase_id}")
+@app.post("/history/api/delete/purchase/{purchase_id}", dependencies=[Depends(require_login)])
 def api_delete_purchase(
     purchase_id: int,
     request: Request,
@@ -636,7 +648,7 @@ def reports_progress_data(
 # Trainer Management API endpoints
 # -------------------------------------------------------------
 
-@app.get("/api/trainers/", response_model=List[schemas.Trainer])
+@app.get("/api/trainers/", response_model=List[schemas.Trainer], dependencies=[Depends(require_login)])
 def list_trainers(db: Session = Depends(get_db)):
     """Get list of active trainers."""
     return crud.get_trainers(db, active_only=True)
@@ -680,7 +692,7 @@ def delete_trainer(
 # Activity Tracking API endpoints
 # -------------------------------------------------------------
 
-@app.get("/api/categories", response_model=List[schemas.ActivityCategoryRead])
+@app.get("/api/categories", response_model=List[schemas.ActivityCategoryRead], dependencies=[Depends(require_login)])
 def list_categories(db: Session = Depends(get_db)):
     """Active categories with their active fields (drives the log form)."""
     cats = activities_mod.list_categories(db)
@@ -690,13 +702,13 @@ def list_categories(db: Session = Depends(get_db)):
     return cats
 
 
-@app.get("/api/activities", response_model=List[schemas.ActivityRead])
+@app.get("/api/activities", response_model=List[schemas.ActivityRead], dependencies=[Depends(require_login)])
 def list_activities(category_id: Optional[int] = None, db: Session = Depends(get_db)):
     """Active activities, optionally filtered by category."""
     return activities_mod.list_activities(db, category_id=category_id)
 
 
-@app.post("/api/activities", response_model=schemas.ActivityRead)
+@app.post("/api/activities", response_model=schemas.ActivityRead, dependencies=[Depends(require_login)])
 def create_activity(
     request: Request,
     activity_in: schemas.ActivityCreate,
@@ -828,7 +840,7 @@ def admin_trainers(
 # Package Management API endpoints
 # -------------------------------------------------------------
 
-@app.get("/api/packages/", response_model=List[schemas.Package])
+@app.get("/api/packages/", response_model=List[schemas.Package], dependencies=[Depends(require_login)])
 def list_packages(db: Session = Depends(get_db)):
     """Get list of active packages."""
     return crud.get_packages(db, active_only=True)
