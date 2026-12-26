@@ -10,6 +10,9 @@ Simple gym sessions tracker
 - **Admin Tools**: Manage trainers, packages, and the activity library (categories, metric fields, deactivation).
 
 ## Changelog
+### 2026-12-26 - Security fix: disabled users lose access immediately
+- Every request now re-checks that the logged-in user is still `active`. Disabling a user ends their existing sessions on the next request, instead of only blocking new logins.
+
 ### 2026-12-26 - Security fix: login bypass
 - Requests sending `Accept: application/json` no longer skip the login check. Without a session they now get `401`; browsers are still redirected to `/login`.
 - Session, purchase, history, summary, trainer, package, category and activity handlers now also require a login themselves (`require_login`), so they cannot run without a user.

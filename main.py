@@ -28,7 +28,47 @@ logger = logging.getLogger(__name__)
 # App setup
 # -------------------------------------------------------------
 settings = get_settings()
-app = FastAPI()
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+def _wants_json(request: Request) -> bool:
+    return "application/json" in request.headers.get("accept", "")
+
+
+def enforce_active_user(request: Request, db: Session = Depends(get_db)) -> None:
+    """App-wide dependency: a session is only valid while its user is active.
+
+    The cookie is signed but carries only a user id, so disabling a user has no
+    effect on it by itself. Re-check ``users.status`` on every request; anything
+    other than "active" (or a missing row) drops the login. Runs before every
+    route's own dependencies, so they then see an anonymous request.
+    """
+    user_id = request.session.get("user_id")
+    if not user_id:
+        return
+    user = db.get(models.User, user_id)
+    if user is not None and user.status == "active":
+        return
+    # Only drop the login: /auth/callback still needs the OAuth state stored here.
+    request.session.pop("user_id", None)
+    if request.scope["path"] in PUBLIC_PATHS:
+        return
+    if _wants_json(request):
+        raise HTTPException(status_code=401, detail="Login required")
+    raise HTTPException(status_code=307, detail="Login required", headers={"Location": "/login"})
+
+
+app = FastAPI(dependencies=[Depends(enforce_active_user)])
 
 # --- Login-required middleware (add FIRST so SessionMiddleware wraps outside) ---
 PUBLIC_PATHS = {
@@ -116,7 +156,7 @@ class LoginRequiredMiddleware(BaseHTTPMiddleware):
         # Deny by default. The Accept header only picks the shape of the refusal
         # (401 for API clients, login redirect for browsers); it never grants access.
         if not user_id:
-            if "application/json" in request.headers.get("accept", ""):
+            if _wants_json(request):
                 return JSONResponse({"detail": "Login required"}, status_code=401)
             return RedirectResponse("/login")
 
@@ -141,18 +181,8 @@ app.include_router(auth_router)
 # models.Base.metadata.create_all(bind=engine)
 
 # -------------------------------------------------------------
-# DB dependency
+# Current user / auth dependencies
 # -------------------------------------------------------------
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
-
 def get_current_user(request: Request, db: Session) -> models.User | None:
     user_id = request.session.get("user_id")
     return db.get(models.User, user_id) if user_id else None
