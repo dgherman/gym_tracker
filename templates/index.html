@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Gym Session Tracker</title>
   <link
-    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous"
     rel="stylesheet"
   >
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/driver.js@1.3.1/dist/driver.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/driver.js@1.3.1/dist/driver.css" integrity="sha384-eyrYgcjChmzD338JTHFZssgJHOqqOZbajet8yZpCw8ESroLDi28BarMEKCImNGHC" crossorigin="anonymous">
 </head>
 <body class="bg-light">
+  {% include "_ui.html" %}
   {% include "_nav.html" %}
   {% if show_onboarding %}<div data-onboarding="1" hidden></div>{% endif %}
   <div class="container py-4">
@@ -113,12 +114,12 @@
   </div>
 
   <!-- Scripts -->
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/driver.js@1.3.1/dist/driver.js.iife.js"></script>
-  <script>
+  <script nonce="{{ csp_nonce }}" src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" integrity="sha384-geWF76RCwLtnZ8qwWowPQNguL3RmwHVBC9FhGdlKrxdiJJigb/j/68SIy3Te4Bkz" crossorigin="anonymous"></script>
+  <script nonce="{{ csp_nonce }}" src="https://cdn.jsdelivr.net/npm/driver.js@1.3.1/dist/driver.js.iife.js" integrity="sha384-BhR06AMz62Xn0o53z8itVS1vw4JslNckRFgOTa6/Dob0Agdmbbh8Dr9sDO2h18TO" crossorigin="anonymous"></script>
+  <script nonce="{{ csp_nonce }}">
     window.CURRENT_USER_NAME = {{ ((current_user.full_name or current_user.email) if current_user else 'You') | tojson }};
   </script>
-  <script>
+  <script nonce="{{ csp_nonce }}">
     let allPackages = [];
     let selectedPackageForPurchase = null;
     const logSessionModal = new bootstrap.Modal(document.getElementById('logSessionModal'));
@@ -142,7 +143,7 @@
         const trainers = await res.json();
         const select = document.getElementById('modalTrainerSelect');
         select.innerHTML = trainers
-          .map(trainer => `<option value="${trainer.name}">${trainer.name}</option>`)
+          .map(trainer => `<option value="${escapeHtml(trainer.name)}">${escapeHtml(trainer.name)}</option>`)
           .join('');
       } catch (err) {
         console.error("loadTrainers error:", err);
@@ -169,7 +170,7 @@
           const remaining = entry ? entry.remaining : 0;
           if (remaining > 0) {
             options.push(`<option value="${pkg.duration_minutes}" data-num-people="${pkg.num_people}">
-              ${pkg.name} (${remaining} sessions remaining)
+              ${escapeHtml(pkg.name)} (${remaining} sessions remaining)
             </option>`);
           }
         }
@@ -188,7 +189,7 @@
       for (const pkg of allPackages) {
         const totalCost = (pkg.price_per_session * pkg.total_sessions).toFixed(2);
         options.push(`<option value="${pkg.id}">
-          ${pkg.name} - ${pkg.total_sessions} sessions for $${totalCost}
+          ${escapeHtml(pkg.name)} - ${pkg.total_sessions} sessions for $${totalCost}
         </option>`);
       }
 
@@ -362,7 +363,7 @@
         ActivitySection.reset();
       } else {
         const e = await res.json();
-        notif.innerHTML = `<div class="alert alert-warning">${e.detail}</div>`;
+        notif.innerHTML = `<div class="alert alert-warning">${escapeHtml(e.detail)}</div>`;
       }
 
       refreshSummary();
@@ -406,11 +407,11 @@
       if (res.ok) {
         const p = await res.json();
         notif.innerHTML = `<div class="alert alert-success">
-          Purchased ${selectedPackageForPurchase.name} (${p.total_sessions} sessions) for $${p.cost.toFixed(2)}.
+          Purchased ${escapeHtml(selectedPackageForPurchase.name)} (${p.total_sessions} sessions) for $${p.cost.toFixed(2)}.
         </div>`;
       } else {
         const e = await res.json();
-        notif.innerHTML = `<div class="alert alert-danger">Error purchasing package: ${e.detail}</div>`;
+        notif.innerHTML = `<div class="alert alert-danger">Error purchasing package: ${escapeHtml(e.detail)}</div>`;
       }
 
       refreshSummary();

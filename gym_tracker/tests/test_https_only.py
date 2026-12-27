@@ -48,16 +48,21 @@ print(json.dumps(out))
 """
 
 
-def _responses(base_url, tmp_path):
+def _run(base_url, tmp_path, secret="s" * 32):
     env = {
         **os.environ,
         "BASE_URL": base_url,
+        "SESSION_SECRET": secret,
         "SQLALCHEMY_DATABASE_URL": f"sqlite:///{tmp_path / 'https.db'}",
     }
-    p = subprocess.run(
+    return subprocess.run(
         [sys.executable, "-c", SCRIPT, base_url],
         cwd=ROOT, env=env, capture_output=True, text=True, timeout=60,
     )
+
+
+def _responses(base_url, tmp_path):
+    p = _run(base_url, tmp_path)
     assert p.returncode == 0, p.stderr
     out = json.loads(p.stdout.splitlines()[-1])
     assert [r["status"] for r in out.values()] == [200, 307, 200, 307]
@@ -80,3 +85,14 @@ def test_plain_http_has_neither(tmp_path):
     out = _responses("http://localhost:8000", tmp_path)
     assert {r["hsts"] for r in out.values()} == {None}
     assert "; secure" not in out["logged_in"]["cookie"]
+
+
+@pytest.mark.parametrize("secret", ["", "change-me-please", "s" * 31])
+def test_https_refuses_to_start_with_a_weak_secret(secret, tmp_path):
+    p = _run("https://gym.example", tmp_path, secret)
+    assert p.returncode != 0
+    assert "SESSION_SECRET must be set" in p.stderr
+
+
+def test_plain_http_starts_with_the_default_secret(tmp_path):
+    assert _run("http://localhost:8000", tmp_path, "change-me-please").returncode == 0

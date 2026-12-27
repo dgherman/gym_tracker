@@ -1,5 +1,6 @@
 import logging
 import os
+import secrets
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import List, Optional
@@ -68,6 +69,13 @@ def enforce_active_user(request: Request, db: Session = Depends(get_db)) -> None
         raise HTTPException(status_code=401, detail="Login required")
     raise HTTPException(status_code=307, detail="Login required", headers={"Location": "/login"})
 
+
+# The default secret is public in the repository: anyone could forge a login.
+if settings.is_https and len(settings.SESSION_SECRET) < 32:
+    raise RuntimeError(
+        "SESSION_SECRET must be set to a random value of at least 32 characters "
+        "when BASE_URL is https://"
+    )
 
 app = FastAPI(dependencies=[Depends(enforce_active_user)])
 
@@ -180,24 +188,47 @@ app.add_middleware(
 )
 
 
-class HSTSMiddleware:
-    """Tell browsers to use only HTTPS for this host for the next day."""
+class SecurityHeadersMiddleware:
+    """Content Security Policy, nosniff and, behind HTTPS, HSTS for one day."""
+
+    # The API docs pages load their own scripts, which the policy would block.
+    NO_CSP_PATHS = {"/docs", "/redoc"}
 
     def __init__(self, app):
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        async def send_with_hsts(message):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        nonce = secrets.token_urlsafe(16)
+        scope.setdefault("state", {})["csp_nonce"] = nonce
+
+        async def send_with_headers(message):
             if message["type"] == "http.response.start":
-                MutableHeaders(scope=message)["Strict-Transport-Security"] = "max-age=86400"
+                headers = MutableHeaders(scope=message)
+                headers["X-Content-Type-Options"] = "nosniff"
+                if scope["path"] not in self.NO_CSP_PATHS:
+                    # Only scripts that carry this response's nonce may run, so
+                    # injected markup cannot execute code.
+                    headers["Content-Security-Policy"] = (
+                        "default-src 'self'; "
+                        f"script-src 'nonce-{nonce}'; "
+                        "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+                        "img-src 'self' data:; "
+                        "object-src 'none'; base-uri 'none'; "
+                        "form-action 'self'; frame-ancestors 'none'"
+                    )
+                if settings.is_https:
+                    headers["Strict-Transport-Security"] = "max-age=86400"
             await send(message)
 
-        await self.app(scope, receive, send_with_hsts)
+        await self.app(scope, receive, send_with_headers)
 
 
-# Outermost, so login redirects and refusals carry the header too.
-if settings.is_https:
-    app.add_middleware(HSTSMiddleware)
+# Outermost, so login redirects and refusals carry the headers too.
+app.add_middleware(SecurityHeadersMiddleware)
 
 # Routers
 app.include_router(auth_router)
@@ -236,7 +267,10 @@ def require_admin(request: Request, db: Session = Depends(get_db)) -> models.Use
 # -------------------------------------------------------------
 # Templates
 # -------------------------------------------------------------
-templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+templates = Jinja2Templates(
+    directory=str(Path(__file__).parent / "templates"),
+    context_processors=[lambda request: {"csp_nonce": request.state.csp_nonce}],
+)
 
 # -------------------------------------------------------------
 # Pydantic response models for reports

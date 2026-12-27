@@ -1,12 +1,6 @@
 # Use official Python runtime as a parent image
 FROM python:3.11-slim
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    default-libmysqlclient-dev \
-  && rm -rf /var/lib/apt/lists/*
-
 # Set working directory
 WORKDIR /app
 
@@ -22,6 +16,10 @@ RUN if [ -f requirements.lock ]; then \
 
 # Copy application source
 COPY . .
+
+# The app writes no files, so it needs no write access to its own code.
+RUN useradd --system --uid 10001 --no-create-home app
+USER app
 
 # Expose port for Uvicorn
 EXPOSE 8000

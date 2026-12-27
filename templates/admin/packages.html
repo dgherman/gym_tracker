@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Package Management - Admin Console</title>
   <link
-    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous"
     rel="stylesheet"
   >
 </head>
 <body class="bg-light">
+  {% include "_ui.html" %}
   {% include "_nav.html" %}
   <div class="container py-4">
     <div class="row">
@@ -75,15 +76,18 @@
                       {% endif %}
                     </td>
                     <td>
-                      <button class="btn btn-sm btn-outline-primary" onclick='editPackage({{ package.id }}, "{{ package.name }}", {{ package.duration_minutes }}, {{ package.num_people }}, {{ package.total_sessions }}, {{ package.price_per_session }}, {{ package.is_active|lower }})'>
+                      <button class="btn btn-sm btn-outline-primary" data-action="edit" data-id="{{ package.id }}" data-name="{{ package.name }}"
+                              data-duration="{{ package.duration_minutes }}" data-people="{{ package.num_people }}"
+                              data-sessions="{{ package.total_sessions }}" data-price="{{ package.price_per_session }}"
+                              data-active="{{ package.is_active|lower }}">
                         Edit
                       </button>
                       {% if package.is_active %}
-                        <button class="btn btn-sm btn-outline-warning" onclick="deactivatePackage({{ package.id }})">
+                        <button class="btn btn-sm btn-outline-warning" data-action="deactivate" data-id="{{ package.id }}">
                           Deactivate
                         </button>
                       {% else %}
-                        <button class="btn btn-sm btn-outline-success" onclick="activatePackage({{ package.id }})">
+                        <button class="btn btn-sm btn-outline-success" data-action="activate" data-id="{{ package.id }}">
                           Activate
                         </button>
                       {% endif %}
@@ -192,8 +196,8 @@
     </div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-  <script>
+  <script nonce="{{ csp_nonce }}" src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" integrity="sha384-geWF76RCwLtnZ8qwWowPQNguL3RmwHVBC9FhGdlKrxdiJJigb/j/68SIy3Te4Bkz" crossorigin="anonymous"></script>
+  <script nonce="{{ csp_nonce }}">
     let currentPackageId = null;
     const addModal = new bootstrap.Modal(document.getElementById('addPackageModal'));
     const editModal = new bootstrap.Modal(document.getElementById('editPackageModal'));
@@ -339,16 +343,12 @@
       return 'An unexpected error occurred';
     }
 
-    // Show notification function
-    function showNotification(message, type) {
-      const notification = document.getElementById('notification');
-      notification.innerHTML = `
-        <div class="alert alert-${type} alert-dismissible fade show" role="alert">
-          ${message}
-          <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-      `;
-    }
+    // Buttons and forms with data-action (see _ui.html)
+    Object.assign(uiActions, {
+      'edit': (d) => editPackage(d.id, d.name, d.duration, d.people, d.sessions, d.price, d.active === 'true'),
+      'activate': (d) => activatePackage(d.id),
+      'deactivate': (d) => deactivatePackage(d.id),
+    });
   </script>
 </body>
 </html>

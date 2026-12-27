@@ -15,7 +15,7 @@
   <button type="button" id="customApply" class="btn btn-sm btn-success">Apply</button>
 </div>
 
-<script>
+<script nonce="{{ csp_nonce }}">
 const RangeControl = (function () {
   let onChange = null;
   let current = 'current_month';

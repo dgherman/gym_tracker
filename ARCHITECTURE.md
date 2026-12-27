@@ -161,6 +161,7 @@ Key helpers in `crud.py`:
 3. **Middleware**: `LoginRequiredMiddleware` protects all routes except public paths (`/login`, `/auth/callback`, `/logout`, `/signed-out`, `/healthz`, `/privacy`, `/terms`, `/me`, `/invite/confirm`, `/dev/login`). Unauthenticated requests are denied by default: `401` when `Accept` includes `application/json`, otherwise a redirect to `/login`. User-scoped handlers also carry the `require_login` dependency as a second check. The app-wide `enforce_active_user` dependency re-reads `users.status` on every request and drops the login unless it is `active`, so disabling a user takes effect on their next request.
 4. **Roles**: `user.role` field — `"client"` (default) or `"admin"`
 5. **Admin guard**: `require_admin` FastAPI dependency on admin endpoints
+   **Browser protection**: `SecurityHeadersMiddleware` sends a Content Security Policy that only runs scripts carrying the response's nonce. In templates, every `<script>` needs `nonce="{{ csp_nonce }}"`; inline handlers such as `onclick` do not work, use `data-action` with `uiActions` from `templates/_ui.html`; CDN files need an `integrity` hash. Put user text into HTML strings only through `escapeHtml`
 6. **Client management (replaces `ALLOWED_EMAILS`)**: An admin invites clients at `/admin/clients`. Each invite is a `users` row with `google_sub` NULL and `status = 'pending'`; a confirmation email (Resend, from `admin@gym.x-mas.ro`) carries a tokenized `/invite/confirm?token=...` link. Only the SHA-256 digest of the token is stored (`users.invite_token_hash`). Confirming flips the row to `status = 'active'` and clears the hash. The OAuth callback first refuses (`403`) any Google account whose `email_verified` claim is not `true`. Its decision table on `users.status` / `users.google_sub`:
    - no row, `pending`, or `disabled` -> `403`
    - `active` and `google_sub` NULL -> bind this Google identity (first login) and proceed
@@ -251,6 +252,7 @@ Key helpers in `crud.py`:
    - **Audit** (main only): `pip-audit` checks the same versions. A known vulnerability fails the run, which notifies the owner, but does not stop the image
    - **Urgent Python fix**: run the workflow by hand on `main` with `min_package_age_days` = `0`. Later builds go back to the 7-day rule and may install the older version again until the fix is 7 days old
    - Actions are pinned to commits; Dependabot opens a monthly update PR
+   - The image runs as the unprivileged user `app` (uid 10001). `.dockerignore` keeps `.env` files, git history, tests and docs out of it
 3. **Migrations**: `alembic upgrade head` runs automatically on container start (before uvicorn)
 
 ## Environment Variables
@@ -260,7 +262,7 @@ Key helpers in `crud.py`:
 | `GOOGLE_CLIENT_ID` | OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | OAuth client secret |
 | `OAUTH_REDIRECT_URI` | OAuth callback URL |
-| `SESSION_SECRET` | Cookie signing key |
+| `SESSION_SECRET` | Cookie signing key. With an `https://` `BASE_URL` the app refuses to start unless it has at least 32 characters |
 | `BASE_URL` | Application base URL; an `https://` value also turns on the `Secure` session cookie and the HSTS header; also the base for the emailed `/invite/confirm` link (falls back to the incoming request host only when unset). Default `http://localhost:8000` |
 | `DATABASE_URL` | Database connection string |
 | `DEV_LOGIN` | Dev-only: when truthy, enables `GET /dev/login` to auto-login a seeded admin (NEVER set in production) |

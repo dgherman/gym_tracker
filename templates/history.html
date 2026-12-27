@@ -4,12 +4,13 @@
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <title>Gym Tracker History</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" integrity="sha384-9ndCyUaIbzAi2FUVXJi0CjmCapSmO7SnpJef0486qhLnuZ2cdeRhO02iuK6FUUVM" crossorigin="anonymous" rel="stylesheet"/>
   <style>
     .action-btn { min-width: 3.5rem; text-align: center; }
   </style>
 </head>
 <body class="bg-light p-4">
+  {% include "_ui.html" %}
   {% include "_nav.html" %}
   <a href="/" class="btn btn-secondary mt-3 mb-3">Home</a>
   <h1 class="mb-4">History</h1>
@@ -22,7 +23,7 @@
   <!-- Edit Session Modal -->
   <div class="modal fade" id="editSessionModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
-      <form id="editSessionForm" onsubmit="submitSessionEdit(event)">
+      <form id="editSessionForm" data-action="edit-session">
         <div class="modal-content">
           <div class="modal-header">
             <h5 class="modal-title">Edit Session</h5>
@@ -58,11 +59,11 @@
     </div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-  <script>
+  <script nonce="{{ csp_nonce }}" src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" integrity="sha384-geWF76RCwLtnZ8qwWowPQNguL3RmwHVBC9FhGdlKrxdiJJigb/j/68SIy3Te4Bkz" crossorigin="anonymous"></script>
+  <script nonce="{{ csp_nonce }}">
     window.CURRENT_USER_NAME = {{ ((current_user.full_name or current_user.email) if current_user else 'You') | tojson }};
   </script>
-  <script>
+  <script nonce="{{ csp_nonce }}">
     // Helpers
     function escapeHtml(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
     function pad(n) { return n.toString().padStart(2,'0'); }
@@ -75,7 +76,7 @@
         const trainers = await res.json();
         const select = document.getElementById('sessionTrainer');
         select.innerHTML = trainers
-          .map(trainer => `<option value="${trainer.name}">${trainer.name}</option>`)
+          .map(trainer => `<option value="${escapeHtml(trainer.name)}">${escapeHtml(trainer.name)}</option>`)
           .join('');
       } catch (err) {
         console.error("loadTrainers error:", err);
@@ -105,7 +106,7 @@
     // Alerts
     function showAlert(msg, type='info') {
       const html = `<div class="alert alert-${type} alert-dismissible fade show" role="alert">
-        ${msg}
+        ${escapeHtml(msg)}
         <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
       </div>`;
       document.getElementById('history-content').insertAdjacentHTML('afterbegin', html);
@@ -205,7 +206,7 @@
                     Edit
                   </button>
                   <button class="btn btn-sm btn-outline-danger action-btn py-0 px-2"
-                          onclick="confirmDelete('session', ${s.id})">Delete</button>
+                          data-action="delete" data-type="session" data-id="${s.id}">Delete</button>
                   ` : ''}
                 </span>
               </div>
@@ -246,7 +247,7 @@
               <span>
                 ${canDelete ? `
                 <button class="btn btn-sm btn-outline-danger action-btn py-0 px-2"
-                        onclick="confirmDelete('purchase', ${p.id})">
+                        data-action="delete" data-type="purchase" data-id="${p.id}">
                   Delete
                 </button>
                 ` : ''}
@@ -321,6 +322,12 @@
           }
         });
     }
+
+    // Buttons and forms with data-action (see _ui.html)
+    Object.assign(uiActions, {
+      'edit-session': (d, form, event) => submitSessionEdit(event),
+      'delete': (d) => confirmDelete(d.type, d.id),
+    });
   </script>
 </body>
 </html>

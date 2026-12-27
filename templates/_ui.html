@@ -1,0 +1,37 @@
+{# Shared page helpers. Include before the page's own scripts.
+   The Content Security Policy blocks inline handlers such as onclick="...".
+   Use data-action="name" on a button or form and register uiActions.name. #}
+<script nonce="{{ csp_nonce }}">
+  const uiActions = {};
+
+  function runUiAction(el, event) {
+    if (el && Object.hasOwn(uiActions, el.dataset.action)) {
+      uiActions[el.dataset.action](el.dataset, el, event);
+    }
+  }
+  document.addEventListener('click', (e) => runUiAction(e.target.closest('button[data-action]'), e));
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest('form[data-action]');
+    if (!form) return;
+    e.preventDefault();
+    runUiAction(form, e);
+  });
+
+  function showNotification(message, type) {
+    // Build the alert via the DOM so `message` (which can carry an email
+    // address or a server-supplied warning/detail string) is inserted as
+    // text, never parsed as markup. `type` is always a code literal.
+    const area = document.getElementById('notification');
+    area.textContent = '';
+    const alert = document.createElement('div');
+    alert.className = 'alert alert-' + type + ' alert-dismissible fade show';
+    alert.setAttribute('role', 'alert');
+    alert.textContent = message;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'btn-close';
+    close.setAttribute('data-bs-dismiss', 'alert');
+    alert.appendChild(close);
+    area.appendChild(alert);
+  }
+</script>

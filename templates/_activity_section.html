@@ -34,7 +34,7 @@
   </div>
 </div>
 
-<script>
+<script nonce="{{ csp_nonce }}">
 function escapeHtml(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 const ActivitySection = (function () {
   let categories = [];          // [{id,name,fields:[{key,label,field_type,unit,is_required}]}]
@@ -69,7 +69,7 @@ const ActivitySection = (function () {
     const sel = document.getElementById('actCategory');
     if (sel) {
       sel.innerHTML = '<option value="">-- Category --</option>' +
-        categories.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+        categories.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
     }
   }
 
@@ -88,9 +88,9 @@ const ActivitySection = (function () {
     if (!cat) { wrap.innerHTML = ''; return; }
     wrap.innerHTML = '<div class="row g-1">' + cat.fields.map(f => `
       <div class="col">
-        <input class="form-control form-control-sm act-field" data-key="${f.key}"
-               data-type="${f.field_type}"
-               placeholder="${f.label}${f.unit ? ' (' + f.unit + ')' : ''}${f.is_required ? ' *' : ''}">
+        <input class="form-control form-control-sm act-field" data-key="${escapeHtml(f.key)}"
+               data-type="${escapeHtml(f.field_type)}"
+               placeholder="${escapeHtml(f.label)}${f.unit ? ' (' + escapeHtml(f.unit) + ')' : ''}${f.is_required ? ' *' : ''}">
       </div>`).join('') + '</div>';
   }
 
@@ -121,8 +121,8 @@ const ActivitySection = (function () {
     return `<li class="list-group-item d-flex justify-content-between align-items-center py-1 small${editing}">
       <span><strong>${escapeHtml(r.activity_name)}</strong> <span class="text-muted">· ${escapeHtml(r.category_name)}</span> ${parts}${note}</span>
       <span class="d-flex gap-2">
-        <button type="button" class="btn btn-sm btn-link p-0" onclick="ActivitySection.edit(${i})">Edit</button>
-        <button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="ActivitySection.remove(${i})">✕</button>
+        <button type="button" class="btn btn-sm btn-link p-0" data-action="activity-edit" data-index="${i}">Edit</button>
+        <button type="button" class="btn btn-sm btn-link text-danger p-0" data-action="activity-remove" data-index="${i}">✕</button>
       </span></li>`;
   }
 
@@ -278,4 +278,9 @@ const ActivitySection = (function () {
 
   return { load, init, add, edit, remove, collect, reset, prefill, setPeople, fieldMap, fmtValue };
 })();
+// Row buttons (see _ui.html)
+Object.assign(uiActions, {
+  'activity-edit': (d) => ActivitySection.edit(Number(d.index)),
+  'activity-remove': (d) => ActivitySection.remove(Number(d.index)),
+});
 </script>

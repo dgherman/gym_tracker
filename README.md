@@ -10,6 +10,12 @@ Simple gym sessions tracker
 - **Admin Tools**: Manage trainers, packages, and the activity library (categories, metric fields, deactivation).
 
 ## Changelog
+### 2026-12-27 - Security hardening
+- Trainer, package, category and field names are escaped everywhere, so text saved in the app cannot run as code in someone's browser.
+- New Content Security Policy: only the app's own scripts run. Inline handlers were replaced, CDN files are checked by hash, and Chart.js is pinned to 4.6.4.
+- With an `https://` `BASE_URL`, the app refuses to start unless `SESSION_SECRET` has at least 32 characters. Before, a missing secret silently fell back to a public default.
+- The container runs as an unprivileged user, without compilers. `.dockerignore` keeps `.env` files and git history out of the image.
+
 ### 2026-12-27 - Safer automatic updates
 - The weekly rebuild still picks up new versions by itself, but only installs Python packages that are at least 7 days old, so a compromised release has time to be found and removed. OS patches from the base image still arrive immediately.
 - The image now installs exactly the package versions that passed the tests, verified by hash.
