@@ -36,12 +36,15 @@ oauth.register(
 
 # ---- Routes ----
 @router.get("/login")
-async def login(request: Request):
+async def login(request: Request, choose_account: bool = False):
     """
     Kick off the Google OIDC Authorization Code (+PKCE) flow.
     """
     # This must exactly match one of your Authorized redirect URIs in Google Cloud.
-    return await oauth.google.authorize_redirect(request, settings.OAUTH_REDIRECT_URI)
+    extra = {"prompt": "select_account"} if choose_account else {}
+    return await oauth.google.authorize_redirect(
+        request, settings.OAUTH_REDIRECT_URI, **extra
+    )
 
 
 @router.get("/auth/callback")
@@ -143,7 +146,9 @@ async def logout(request: Request):
     Clear the app session. No need to call Google.
     """
     request.session.clear()
-    return RedirectResponse(url=settings.BASE_URL)
+    # Not the home page: it redirects to /login, and Google then signs the user
+    # straight back in without asking.
+    return RedirectResponse(url="/signed-out")
 
 
 @router.get("/me")

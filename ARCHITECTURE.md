@@ -158,7 +158,7 @@ Key helpers in `crud.py`:
 
 1. **Auth flow**: Google OIDC via Authlib -> match a `users` row by email -> apply the invite decision table (below) -> auto-link partner purchases -> set session cookie
 2. **Session**: Signed cookie (`gt_session`) via Starlette SessionMiddleware
-3. **Middleware**: `LoginRequiredMiddleware` protects all routes except public paths (`/login`, `/auth/callback`, `/logout`, `/healthz`, `/privacy`, `/terms`, `/me`, `/invite/confirm`, `/dev/login`). Unauthenticated requests are denied by default: `401` when `Accept` includes `application/json`, otherwise a redirect to `/login`. User-scoped handlers also carry the `require_login` dependency as a second check. The app-wide `enforce_active_user` dependency re-reads `users.status` on every request and drops the login unless it is `active`, so disabling a user takes effect on their next request.
+3. **Middleware**: `LoginRequiredMiddleware` protects all routes except public paths (`/login`, `/auth/callback`, `/logout`, `/signed-out`, `/healthz`, `/privacy`, `/terms`, `/me`, `/invite/confirm`, `/dev/login`). Unauthenticated requests are denied by default: `401` when `Accept` includes `application/json`, otherwise a redirect to `/login`. User-scoped handlers also carry the `require_login` dependency as a second check. The app-wide `enforce_active_user` dependency re-reads `users.status` on every request and drops the login unless it is `active`, so disabling a user takes effect on their next request.
 4. **Roles**: `user.role` field — `"client"` (default) or `"admin"`
 5. **Admin guard**: `require_admin` FastAPI dependency on admin endpoints
 6. **Client management (replaces `ALLOWED_EMAILS`)**: An admin invites clients at `/admin/clients`. Each invite is a `users` row with `google_sub` NULL and `status = 'pending'`; a confirmation email (Resend, from `admin@gym.x-mas.ro`) carries a tokenized `/invite/confirm?token=...` link. Only the SHA-256 digest of the token is stored (`users.invite_token_hash`). Confirming flips the row to `status = 'active'` and clears the hash. The OAuth callback decision table on `users.status` / `users.google_sub`:
@@ -190,7 +190,8 @@ Key helpers in `crud.py`:
 |--------|------|-------------|
 | GET | `/login` | Start Google OAuth flow |
 | GET | `/auth/callback` | OAuth callback + partner auto-link |
-| GET | `/logout` | Clear session |
+| GET | `/logout` | Clear session, then redirect to `/signed-out` |
+| GET | `/signed-out` | Public page shown after logout |
 | GET | `/me` | Current user info (debug) |
 
 ### Data API (JSON)

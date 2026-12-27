@@ -10,6 +10,10 @@ Simple gym sessions tracker
 - **Admin Tools**: Manage trainers, packages, and the activity library (categories, metric fields, deactivation).
 
 ## Changelog
+### 2026-12-27 - Fix: logout signed you straight back in
+- Logging out now ends on a "You are signed out" page. Before, it went to the home page, which redirected to Google, and Google signed the user back in without asking.
+- "Sign in with Google" on that page asks which Google account to use.
+
 ### 2026-12-26 - Security update: FastAPI and Starlette
 - FastAPI goes from 0.115 to 0.168 and Starlette from 0.46 to 1.x, which clears all known security advisories for Starlette 0.46.2. No app code or database change.
 - `requirements.txt` now sets a minimum Starlette version, so an older vulnerable release cannot be installed.

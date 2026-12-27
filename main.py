@@ -75,6 +75,7 @@ PUBLIC_PATHS = {
     "/login",
     "/auth/callback",
     "/logout",
+    "/signed-out",
     "/healthz",
     "/static",
     "/favicon.ico",
@@ -318,6 +319,11 @@ def onboarding_complete(request: Request, db: Session = Depends(get_db)):
         db.add(user)
         db.commit()
     return Response(status_code=204)
+
+@app.get("/signed-out", response_class=HTMLResponse)
+def signed_out(request: Request):
+    return templates.TemplateResponse(request, "signed_out.html", {})
+
 
 @app.get("/privacy", response_class=HTMLResponse)
 def privacy_policy(request: Request, db: Session = Depends(get_db)):
