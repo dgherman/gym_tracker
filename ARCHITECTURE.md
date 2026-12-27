@@ -245,8 +245,12 @@ Key helpers in `crud.py`:
 
 ## CI/CD Pipeline
 
-1. **Test** (all pushes + PRs): MySQL 8 service container, Python 3.11, `pytest`
-2. **Build & Push** (main only): Docker build -> push to `ghcr.io/{owner}/gym-tracker-app:{latest,sha}`
+1. **Test** (all pushes + PRs): MySQL 8 service container, Python 3.11. `uv` picks the newest package versions that `requirements.txt` allows and that are at least 7 days old, writes them with hashes to `requirements.lock` (not committed), then `pytest` runs against them
+2. **Build & Push** (main only): Docker build -> push to `ghcr.io/{owner}/gym-tracker-app:{latest,sha}`, installing the same `requirements.lock`
+   - Runs on every push to `main` and every Monday, so updates arrive without a code change. The base image is pulled fresh each time, with no 7-day wait
+   - **Audit** (main only): `pip-audit` checks the same versions. A known vulnerability fails the run, which notifies the owner, but does not stop the image
+   - **Urgent Python fix**: run the workflow by hand on `main` with `min_package_age_days` = `0`. Later builds go back to the 7-day rule and may install the older version again until the fix is 7 days old
+   - Actions are pinned to commits; Dependabot opens a monthly update PR
 3. **Migrations**: `alembic upgrade head` runs automatically on container start (before uvicorn)
 
 ## Environment Variables

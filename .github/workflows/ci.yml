@@ -7,10 +7,23 @@ on:
   pull_request:
     branches:
       - main
-  # Weekly rebuild of main so the python:*-slim base picks up security patches
+  # Weekly rebuild of main so the image picks up security patches: the
+  # python:*-slim base as it is now, Python packages once they are 7 days old.
   schedule:
     - cron: '29 6 * * 1'
   workflow_dispatch:
+    inputs:
+      min_package_age_days:
+        description: Minimum age of Python packages in days (0 = urgent fix, no wait)
+        type: choice
+        options: ['7', '0']
+        default: '7'
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: '0.14.0'
 
 jobs:
   test:
@@ -33,25 +46,61 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.11'
 
-      - name: Install package in editable mode
+      # Compromised releases are usually found and removed within days, so skip
+      # anything newer than 7 days. Wheels only: source packages run code on install.
+      - name: Choose package versions
+        env:
+          MIN_AGE_DAYS: ${{ inputs.min_package_age_days || '7' }}
         run: |
-          python -m pip install --upgrade pip
-          pip install -e .
+          pip install --only-binary :all: "uv==$UV_VERSION"
+          cutoff=$(date -u -d "$MIN_AGE_DAYS days ago" +%Y-%m-%dT%H:%M:%SZ)
+          echo "Packages published before $cutoff" | tee -a "$GITHUB_STEP_SUMMARY"
+          uv pip compile requirements.txt --universal --python-version 3.11 \
+            --only-binary :all: --generate-hashes --exclude-newer "$cutoff" \
+            --quiet --output-file requirements.lock
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: |
+          pip install --only-binary :all: --require-hashes -r requirements.lock
 
       - name: Run tests
         env:
           DATABASE_URL: mysql+pymysql://user:pass@localhost:3306/gym_tracker
         run: pytest --maxfail=1 --disable-warnings -q
+
+      # The image installs exactly these versions.
+      - name: Save the tested package versions
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: requirements-lock
+          path: requirements.lock
+          if-no-files-found: error
+
+  # Separate from the build on purpose: a known vulnerability makes the run fail,
+  # so GitHub notifies the owner, but the image is still published.
+  audit:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get the tested package versions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: requirements-lock
+
+      - name: Check for known vulnerabilities
+        run: |
+          pip install --only-binary :all: "uv==$UV_VERSION"
+          uvx --no-build --exclude-newer "$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)" \
+            pip-audit --requirement requirements.lock --require-hashes --disable-pip
 
   build-and-push:
     needs: test
@@ -64,23 +113,28 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Get the tested package versions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: requirements-lock
 
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push Docker image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           pull: true
@@ -92,7 +146,7 @@ jobs:
 
   build-test-image:
     needs: test
-    if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref != 'refs/heads/main' && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -100,17 +154,22 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Get the tested package versions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: requirements-lock
 
       - name: Compute branch image tag
         id: meta
@@ -119,7 +178,7 @@ jobs:
         run: echo "tag=branch-$(printf '%s' "$GITHUB_REF_NAME" | sed 's/[^A-Za-z0-9._-]/-/g')" >> "$GITHUB_OUTPUT"
 
       - name: Build and push test image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           push: true
@@ -149,7 +208,7 @@ jobs:
       # Protect every non-test tag and every image not identifiable as ARM64-only.
       - name: Protect main image versions
         id: protected
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -193,7 +252,7 @@ jobs:
       # Remove all unreferenced untagged versions; required child manifests must
       # survive so retained main and test images remain pullable.
       - name: Prune old test image versions
-        uses: snok/container-retention-policy@v3.1.0
+        uses: snok/container-retention-policy@d3bdcf5ce9b05f685154e4a16c39233b245e3d53 # v3.1.0
         with:
           account: ${{ steps.protected.outputs.account }}
           token: ${{ secrets.GITHUB_TOKEN }}

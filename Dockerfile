@@ -11,9 +11,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 # Copy requirements and install
-COPY requirements.txt ./
-RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -r requirements.txt
+# CI provides requirements.lock with the exact versions it tested. A local build
+# without that file installs the current versions from requirements.txt.
+COPY requirements.txt requirements.loc[k] ./
+RUN if [ -f requirements.lock ]; then \
+      pip install --no-cache-dir --only-binary :all: --require-hashes -r requirements.lock; \
+    else \
+      pip install --no-cache-dir -r requirements.txt; \
+    fi
 
 # Copy application source
 COPY . .

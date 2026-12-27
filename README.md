@@ -10,6 +10,13 @@ Simple gym sessions tracker
 - **Admin Tools**: Manage trainers, packages, and the activity library (categories, metric fields, deactivation).
 
 ## Changelog
+### 2026-12-27 - Safer automatic updates
+- The weekly rebuild still picks up new versions by itself, but only installs Python packages that are at least 7 days old, so a compromised release has time to be found and removed. OS patches from the base image still arrive immediately.
+- The image now installs exactly the package versions that passed the tests, verified by hash.
+- CI checks the installed packages for known vulnerabilities and fails the run if it finds one, without blocking the image.
+- For an urgent fix, run the workflow by hand with `min_package_age_days` set to `0`.
+- GitHub Actions are pinned to exact commits, with monthly Dependabot update PRs.
+
 ### 2026-12-27 - Fix: server errors when deleting or editing purchases
 - Deleting a purchase that still has logged sessions now shows a message asking to delete them first, instead of failing with a server error.
 - Editing a purchase through the API keeps omitted fields and rejects empty, negative or inconsistent session counts. Before, an omitted count was saved as empty and broke the history and summary for the owner and partner.

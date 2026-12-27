@@ -1,0 +1,13 @@
+# Actions are pinned to commits in the workflow; this proposes updates as PRs.
+# Python packages are not listed: the weekly build picks their versions.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
