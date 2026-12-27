@@ -10,6 +10,11 @@ Simple gym sessions tracker
 - **Admin Tools**: Manage trainers, packages, and the activity library (categories, metric fields, deactivation).
 
 ## Changelog
+### 2026-12-26 - Security update: FastAPI and Starlette
+- FastAPI goes from 0.115 to 0.168 and Starlette from 0.46 to 1.x, which clears all known security advisories for Starlette 0.46.2. No app code or database change.
+- `requirements.txt` now sets a minimum Starlette version, so an older vulnerable release cannot be installed.
+- JSON requests with a body must now send a JSON `Content-Type` header. The web pages already do; custom scripts may need it.
+
 ### 2026-12-26 - Security fix: disabled users lose access immediately
 - Every request now re-checks that the logged-in user is still `active`. Disabling a user ends their existing sessions on the next request, instead of only blocking new logins.
 

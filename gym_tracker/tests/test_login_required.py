@@ -2,15 +2,15 @@
 import re
 
 import pytest
-from fastapi.routing import APIRoute
 
 import main
+from gym_tracker.tests.route_utils import all_routes
 
 JSON = {"accept": "application/json"}
 
 PRIVATE_ROUTES = [
     (method, re.sub(r"\{[^}]+\}", "1", route.path))
-    for route in main.app.routes
+    for route in all_routes()
     if route.path not in main.PUBLIC_PATHS
     for method in sorted(route.methods - {"HEAD", "OPTIONS"})
 ]
@@ -46,11 +46,15 @@ def test_anonymous_browser_request_redirects_to_login(couples, method, path):
     assert r.headers["location"] == "/login"
 
 
+def test_route_list_includes_routes_from_included_routers():
+    assert {"/login", "/logout", "/me", "/summary"} <= {r.path for r in all_routes()}
+
+
 def test_handlers_refuse_anonymous_without_middleware(couples, monkeypatch):
     monkeypatch.setattr(main, "PUBLIC_PATHS", _EverythingPublic())
     checked = set()
-    for route in main.app.routes:
-        if not isinstance(route, APIRoute) or route.path not in GUARDED_PATHS:
+    for route in all_routes():
+        if route.path not in GUARDED_PATHS:
             continue
         path = re.sub(r"\{[^}]+\}", "1", route.path)
         for method in route.methods:

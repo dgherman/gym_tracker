@@ -7,14 +7,15 @@ from fastapi.routing import APIRoute
 import main
 from gym_tracker import models
 from gym_tracker.tests.db_test_utils import TestSessionLocal
+from gym_tracker.tests.route_utils import all_routes
 
 JSON = {"accept": "application/json"}
 HTML = {"accept": "text/html"}
 
 PRIVATE_ROUTES = [
     (method, re.sub(r"\{[^}]+\}", "1", route.path))
-    for route in main.app.routes
-    if isinstance(route, APIRoute) and route.path not in main.PUBLIC_PATHS
+    for route in all_routes()
+    if isinstance(route.original_route, APIRoute) and route.path not in main.PUBLIC_PATHS
     for method in sorted(route.methods)
 ]
 
