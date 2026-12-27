@@ -273,7 +273,7 @@
             showAlert(`${type.charAt(0).toUpperCase()+type.slice(1)} deleted.`, 'warning');
             setTimeout(() => loadHistory(RangeControl.getRange()), 1500);
           } else {
-            showAlert(`Failed to delete ${type}.`, 'danger');
+            showAlert(typeof d.detail === 'string' ? d.detail : `Failed to delete ${type}.`, 'danger');
           }
         });
     }

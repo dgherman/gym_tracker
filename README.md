@@ -10,6 +10,11 @@ Simple gym sessions tracker
 - **Admin Tools**: Manage trainers, packages, and the activity library (categories, metric fields, deactivation).
 
 ## Changelog
+### 2026-12-27 - Fix: server errors when deleting or editing purchases
+- Deleting a purchase that still has logged sessions now shows a message asking to delete them first, instead of failing with a server error.
+- Editing a purchase through the API keeps omitted fields and rejects empty, negative or inconsistent session counts. Before, an omitted count was saved as empty and broke the history and summary for the owner and partner.
+- A purchase with an empty session count is shown as 0 instead of causing an error. No database change.
+
 ### 2026-12-27 - Security: HTTPS-only session cookie and HSTS
 - When `BASE_URL` starts with `https://`, the session cookie is marked `Secure` and responses carry `Strict-Transport-Security: max-age=86400` (one day, this host only). Existing sessions keep working.
 - Local runs with an `http://` `BASE_URL` are unchanged.

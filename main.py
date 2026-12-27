@@ -523,7 +523,7 @@ async def api_edit_session(
 
         # Refund to the ORIGINAL purchase that this session used (not "first pack").
         if s_purchase:
-            s_purchase.sessions_remaining += 1
+            s_purchase.sessions_remaining = (s_purchase.sessions_remaining or 0) + 1
             db.add(s_purchase)
 
         # Deduct from a NEW pack owned by the pack owner, with the new duration
@@ -565,13 +565,13 @@ async def api_edit_session(
 
 
 @app.post("/history/api/edit/purchase/{purchase_id}", dependencies=[Depends(require_login)])
-async def api_edit_purchase(
+def api_edit_purchase(
     purchase_id: int,
+    data: schemas.PurchaseEdit,
     request: Request,
     db: Session = Depends(get_db),
 ):
     user_id = request.session.get("user_id")
-    data = await request.json()
 
     pur = db.query(models.Purchase).filter(models.Purchase.id == purchase_id).first()
     if not pur:
@@ -581,10 +581,16 @@ async def api_edit_purchase(
     if pur.logged_by_user_id != user_id:
         raise HTTPException(403, "Not allowed")
 
-    pur.purchase_date = datetime.fromisoformat(data["purchase_date"])
-    pur.total_sessions = data.get("total_sessions")
-    pur.sessions_remaining = data.get("sessions_remaining")
-
+    changes = data.model_dump(exclude_unset=True)
+    if "total_sessions" in changes or "sessions_remaining" in changes:
+        total = changes.get("total_sessions", pur.total_sessions) or 0
+        remaining = changes.get("sessions_remaining", pur.sessions_remaining) or 0
+        if remaining > total:
+            raise HTTPException(422, "Remaining sessions cannot exceed total sessions")
+    if "purchase_date" in changes:
+        changes["purchase_date"] = crud.to_naive_utc(changes["purchase_date"])
+    for field, value in changes.items():
+        setattr(pur, field, value)
     db.commit()
     return {"success": True}
 
@@ -606,7 +612,7 @@ def api_delete_session(
 
     # Refund the session to the purchase that funded it (regardless of who deletes).
     if purchase:
-        purchase.sessions_remaining += 1
+        purchase.sessions_remaining = (purchase.sessions_remaining or 0) + 1
         db.add(purchase)
 
     db.delete(s)
@@ -629,6 +635,15 @@ def api_delete_purchase(
     # Ownership check
     if pur.logged_by_user_id != user_id:
         raise HTTPException(403, "Not allowed")
+
+    # Sessions cannot exist without their pack, and they are the training history.
+    count = db.query(models.Session).filter(models.Session.purchase_id == pur.id).count()
+    if count:
+        raise HTTPException(
+            status_code=409,
+            detail=f"This pack has {count} logged session{'s' if count != 1 else ''}. "
+            "Delete them first.",
+        )
 
     db.delete(pur)
     db.commit()

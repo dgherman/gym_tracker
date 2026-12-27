@@ -294,7 +294,7 @@ def get_summary(db: Session, *, user_id: Optional[int] = None):
         models.Purchase.num_people,
     ).all()
     return [
-        {"duration": duration, "num_people": num_people, "remaining": int(remaining)}
+        {"duration": duration, "num_people": num_people, "remaining": int(remaining or 0)}
         for duration, num_people, remaining in results
     ]
 

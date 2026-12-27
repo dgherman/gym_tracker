@@ -72,6 +72,12 @@ class PurchaseCreate(PurchaseBase):
                 return None
         return v
 
+class PurchaseEdit(BaseModel):
+    """Omitted fields keep their value; null is rejected."""
+    purchase_date: datetime = None
+    total_sessions: int = Field(None, ge=0, le=1000)
+    sessions_remaining: int = Field(None, ge=0, le=1000)
+
 class Purchase(PurchaseBase):
     id: int
     total_sessions: int
@@ -81,6 +87,12 @@ class Purchase(PurchaseBase):
     partner_email: str | None = None
     partner_name: str | None = None
     is_owner: bool = True
+
+    # The columns are nullable: show an empty count as 0 instead of failing.
+    @field_validator('total_sessions', 'sessions_remaining', mode='before')
+    @classmethod
+    def empty_count_is_zero(cls, v):
+        return 0 if v is None else v
 
     model_config = {
         "from_attributes": True

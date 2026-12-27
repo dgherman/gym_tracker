@@ -121,7 +121,7 @@ class Session(Base):
     __tablename__ = "sessions"
 
     id = Column(Integer, primary_key=True, index=True)
-    purchase_id = Column(Integer, ForeignKey("purchases.id"))
+    purchase_id = Column(Integer, ForeignKey("purchases.id"), nullable=False)
     session_date = Column(DateTime, index=True)
     duration_minutes = Column(Integer)
     trainer = Column(String(255), index=True)  # Keep for backward compatibility

@@ -204,8 +204,8 @@ Key helpers in `crud.py`:
 | POST | `/history/api/delete/session/{id}` | yes | Delete session (owner only) |
 | POST | `/purchases/` | yes | Create purchase (accepts partner_email, num_people) |
 | GET | `/history/purchases/` | yes | List user's purchases (incl. shared, partner at $0) |
-| POST | `/history/api/edit/purchase/{id}` | yes | Edit purchase (owner only) |
-| POST | `/history/api/delete/purchase/{id}` | yes | Delete purchase (owner only) |
+| POST | `/history/api/edit/purchase/{id}` | yes | Edit purchase (owner only); omitted fields are kept, invalid values get `422` |
+| POST | `/history/api/delete/purchase/{id}` | yes | Delete purchase (owner only); `409` while it still has sessions |
 | GET | `/reports/data` | yes | Report data incl. minutes_by_partner |
 | GET | `/api/trainers/` | yes | List active trainers |
 | POST | `/api/trainers/` | admin | Create trainer |
