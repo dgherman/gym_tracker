@@ -65,12 +65,21 @@ async def auth_callback(request: Request, db: Session = Depends(get_db)):
 
     google_sub: Optional[str] = claims.get("sub")
     email: str = (claims.get("email") or "").lower()
-    email_verified: bool = bool(claims.get("email_verified"))
+    email_verified: bool = claims.get("email_verified") is True
     full_name: str = claims.get("name") or ""
     avatar_url: str = claims.get("picture") or ""
 
     if not google_sub:
         raise HTTPException(status_code=401, detail="Missing Google subject (sub)")
+
+    # Accounts are matched on email below, so the email must be proven to belong
+    # to this Google user. Only a literal true counts; anything else is refused.
+    if not email_verified:
+        raise HTTPException(
+            status_code=403,
+            detail="Your Google account's email address is not verified. "
+            "Verify it with Google, then sign in again.",
+        )
 
     # Login eligibility is governed by a users row matched on email (spec 5.3).
     # There is no self-service signup: an account exists only because an admin

@@ -44,7 +44,7 @@ def _mk(db, **kw):
 
 def call_callback(claims, db, monkeypatch):
     async def fake_exchange(request):
-        return {"userinfo": claims}
+        return {"userinfo": {"email_verified": True, **claims}}
 
     monkeypatch.setattr(auth_mod.oauth.google, "authorize_access_token", fake_exchange)
     req = SimpleNamespace(session={})
@@ -123,3 +123,31 @@ def test_ci_duplicate_emails_fail_closed_403(db_session, monkeypatch):
     with pytest.raises(HTTPException) as e:
         call_callback({"email": "same@example.com", "sub": "g1"}, db_session, monkeypatch)
     assert e.value.status_code == 403
+
+
+@pytest.mark.parametrize("verified", [False, None, "false", "true", 1])
+def test_unverified_email_cannot_claim_invited_account(db_session, monkeypatch, verified):
+    u = _mk(db_session, email="a@x.com", google_sub=None, status="active")
+    with pytest.raises(HTTPException) as e:
+        call_callback(
+            {"email": "a@x.com", "sub": "g-attacker", "email_verified": verified},
+            db_session, monkeypatch,
+        )
+    assert e.value.status_code == 403
+    assert "not verified" in e.value.detail
+    db_session.refresh(u)
+    assert u.google_sub is None
+
+
+def test_missing_email_verified_claim_rejected(db_session, monkeypatch):
+    _mk(db_session, email="a@x.com", google_sub="g1", status="active")
+
+    async def fake_exchange(request):
+        return {"userinfo": {"email": "a@x.com", "sub": "g1"}}
+
+    monkeypatch.setattr(auth_mod.oauth.google, "authorize_access_token", fake_exchange)
+    req = SimpleNamespace(session={})
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(auth_mod.auth_callback(req, db=db_session))
+    assert e.value.status_code == 403
+    assert "user_id" not in req.session

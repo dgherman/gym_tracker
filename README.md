@@ -10,6 +10,9 @@ Simple gym sessions tracker
 - **Admin Tools**: Manage trainers, packages, and the activity library (categories, metric fields, deactivation).
 
 ## Changelog
+### 2026-12-27 - Security fix: unverified Google emails cannot sign in
+- Sign-in is refused with `403` unless Google reports the account's email as verified. Before, someone with an unverified Google account could claim an invited client's account before that client first signed in.
+
 ### 2026-12-27 - Fix: logout signed you straight back in
 - Logging out now ends on a "You are signed out" page. Before, it went to the home page, which redirected to Google, and Google signed the user back in without asking.
 - "Sign in with Google" on that page asks which Google account to use.
