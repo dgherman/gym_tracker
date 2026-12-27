@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from starlette.datastructures import MutableHeaders
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -161,6 +162,9 @@ class LoginRequiredMiddleware(BaseHTTPMiddleware):
                 return JSONResponse({"detail": "Login required"}, status_code=401)
             return RedirectResponse("/login")
 
+        # Starlette 1.x only re-sends the cookie when the session changes. Mark
+        # it changed so the 14-day lifetime counts from the last request, not login.
+        request.session.mark_modified()
         return await call_next(request)
 
 # Add login middleware first (inner)
@@ -172,8 +176,28 @@ app.add_middleware(
     secret_key=settings.SESSION_SECRET,
     session_cookie=settings.SESSION_COOKIE_NAME,
     same_site="lax",
-    https_only=False,  # set True in prod behind HTTPS
+    https_only=settings.is_https,
 )
+
+
+class HSTSMiddleware:
+    """Tell browsers to use only HTTPS for this host for the next day."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        async def send_with_hsts(message):
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["Strict-Transport-Security"] = "max-age=86400"
+            await send(message)
+
+        await self.app(scope, receive, send_with_hsts)
+
+
+# Outermost, so login redirects and refusals carry the header too.
+if settings.is_https:
+    app.add_middleware(HSTSMiddleware)
 
 # Routers
 app.include_router(auth_router)

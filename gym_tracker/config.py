@@ -60,6 +60,10 @@ class Settings:
         self.EMAIL_REPLY_TO: str = os.getenv("EMAIL_REPLY_TO", "dumitru@x-mas.ro")
 
     @property
+    def is_https(self) -> bool:
+        return self.BASE_URL.lower().startswith("https://")
+
+    @property
     def is_sqlite(self) -> bool:
         return self.SQLALCHEMY_DATABASE_URL.startswith("sqlite")
 

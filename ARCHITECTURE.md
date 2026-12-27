@@ -157,7 +157,7 @@ Key helpers in `crud.py`:
 ## Authentication & Authorization
 
 1. **Auth flow**: Google OIDC via Authlib -> match a `users` row by email -> apply the invite decision table (below) -> auto-link partner purchases -> set session cookie
-2. **Session**: Signed cookie (`gt_session`) via Starlette SessionMiddleware
+2. **Session**: Signed cookie (`gt_session`) via Starlette SessionMiddleware, marked `Secure` when `BASE_URL` is `https://`
 3. **Middleware**: `LoginRequiredMiddleware` protects all routes except public paths (`/login`, `/auth/callback`, `/logout`, `/signed-out`, `/healthz`, `/privacy`, `/terms`, `/me`, `/invite/confirm`, `/dev/login`). Unauthenticated requests are denied by default: `401` when `Accept` includes `application/json`, otherwise a redirect to `/login`. User-scoped handlers also carry the `require_login` dependency as a second check. The app-wide `enforce_active_user` dependency re-reads `users.status` on every request and drops the login unless it is `active`, so disabling a user takes effect on their next request.
 4. **Roles**: `user.role` field — `"client"` (default) or `"admin"`
 5. **Admin guard**: `require_admin` FastAPI dependency on admin endpoints
@@ -257,7 +257,7 @@ Key helpers in `crud.py`:
 | `GOOGLE_CLIENT_SECRET` | OAuth client secret |
 | `OAUTH_REDIRECT_URI` | OAuth callback URL |
 | `SESSION_SECRET` | Cookie signing key |
-| `BASE_URL` | Application base URL; also the base for the emailed `/invite/confirm` link (falls back to the incoming request host only when unset). Default `http://localhost:8000` |
+| `BASE_URL` | Application base URL; an `https://` value also turns on the `Secure` session cookie and the HSTS header; also the base for the emailed `/invite/confirm` link (falls back to the incoming request host only when unset). Default `http://localhost:8000` |
 | `DATABASE_URL` | Database connection string |
 | `DEV_LOGIN` | Dev-only: when truthy, enables `GET /dev/login` to auto-login a seeded admin (NEVER set in production) |
 | `EMAIL_ENABLED` | Gate real sending; default `false` -> the confirm URL is logged at INFO and no HTTP call is made |

@@ -10,6 +10,11 @@ Simple gym sessions tracker
 - **Admin Tools**: Manage trainers, packages, and the activity library (categories, metric fields, deactivation).
 
 ## Changelog
+### 2026-12-27 - Security: HTTPS-only session cookie and HSTS
+- When `BASE_URL` starts with `https://`, the session cookie is marked `Secure` and responses carry `Strict-Transport-Security: max-age=86400` (one day, this host only). Existing sessions keep working.
+- Local runs with an `http://` `BASE_URL` are unchanged.
+- Fixed a regression from the Starlette upgrade: active users were logged out 14 days after login. The 14 days count from the last request again.
+
 ### 2026-12-27 - Security fix: unverified Google emails cannot sign in
 - Sign-in is refused with `403` unless Google reports the account's email as verified. Before, someone with an unverified Google account could claim an invited client's account before that client first signed in.
 
