@@ -14,7 +14,7 @@
 - No `StaticFiles` mount exists — share JS via a Jinja `{% include %}` script partial, like `templates/_activity_section.html`.
 - No new DB columns. No Alembic migration in this plan.
 - Per repo CLAUDE.md: changelog entry in README.md before push; documentation is delegated to the worker model (Task 9).
-- Local manual testing: prod-copy DB has data for `thereallove@gmail.com` (owner) + `annemarie.hubbers@gmail.com` (partner), couples purchases 14 & 18.
+- Local manual testing: prod-copy DB has data for `owner@example.com` (owner) + `partner@example.com` (partner), couples purchases 14 & 18.
 
 ---
 
@@ -621,7 +621,7 @@ Expected: `OK` and tests pass.
 - [ ] **Step 5: Manual check (dev server)**
 
 ```
-DEV_LOGIN=1 DEV_LOGIN_EMAIL=thereallove@gmail.com .venv/bin/python -m uvicorn main:app --port 8013
+DEV_LOGIN=1 DEV_LOGIN_EMAIL=owner@example.com .venv/bin/python -m uvicorn main:app --port 8013
 ```
 Visit `/dev/login` then `/reports` and `/history`: preset pills work as before; Custom
 reveals date inputs; Apply reloads with the chosen window.
@@ -833,7 +833,7 @@ RangeControl.init((range) => { loadReports(range); loadProgress(range); });
 - [ ] **Step 4: Manual verify (dev server, real data)**
 
 ```
-DEV_LOGIN=1 DEV_LOGIN_EMAIL=thereallove@gmail.com .venv/bin/python -m uvicorn main:app --port 8013
+DEV_LOGIN=1 DEV_LOGIN_EMAIL=owner@example.com .venv/bin/python -m uvicorn main:app --port 8013
 ```
 `/dev/login` → `/reports` → Progress tab: table lists activities; clicking a row loads its
 trend; field dropdown switches the series; pick a range with no activities → empty state.

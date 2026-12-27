@@ -10,6 +10,9 @@ Simple gym sessions tracker
 - **Admin Tools**: Manage trainers, packages, and the activity library (categories, metric fields, deactivation).
 
 ## Changelog
+### 2026-12-27 - Docs: remove personal email addresses
+- Planning docs now use placeholder addresses instead of real ones.
+
 ### 2026-12-27 - Security hardening
 - Trainer, package, category and field names are escaped everywhere, so text saved in the app cannot run as code in someone's browser.
 - New Content Security Policy: only the app's own scripts run. Inline handlers were replaced, CDN files are checked by hash, and Chart.js is pinned to 4.6.4.

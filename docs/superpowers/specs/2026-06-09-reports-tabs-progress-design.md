@@ -153,7 +153,7 @@ Backend (pytest, in-memory SQLite + StaticPool, `accept: application/json`):
   respects `range` keys and explicit `start`/`end` (Custom).
 
 Frontend (no JS test harness → manual, against the prod-copy local DB which has data for
-`thereallove@gmail.com` + `annemarie.hubbers@gmail.com`):
+`owner@example.com` + `partner@example.com`):
 
 - Tabs switch; range (incl. Custom) drives all three; range persists across tabs.
 - Progress: table + graph render; row click loads graph; field dropdown switches series;
