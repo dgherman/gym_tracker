@@ -17,6 +17,7 @@ import httpx
 from markupsafe import escape
 
 from gym_tracker.config import Settings
+from gym_tracker.invites import INVITE_MAX_AGE
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,7 @@ def _render(confirm_url: str, to_name: Optional[str]) -> Tuple[str, str, str]:
         "An administrator has invited you to Gym Tracker. Confirm your account "
         "using the link below, then sign in with your Google account:\n\n"
         f"{confirm_url}\n\n"
+        f"The link works for {INVITE_MAX_AGE.days} days.\n\n"
         "If you weren't expecting this, you can ignore this email."
     )
 
@@ -50,6 +52,7 @@ def _render(confirm_url: str, to_name: Optional[str]) -> Tuple[str, str, str]:
         "account, then sign in with your Google account:</p>"
         f'<p><a href="{safe_url}">Confirm my account</a></p>'
         f"<p>Or paste this link into your browser:<br>{safe_url}</p>"
+        f"<p>The link works for {INVITE_MAX_AGE.days} days.</p>"
         "<p>If you weren't expecting this, you can ignore this email.</p>"
     )
     return subject, text, html

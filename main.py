@@ -22,7 +22,7 @@ from gym_tracker.auth import router as auth_router
 from gym_tracker.config import get_settings
 from gym_tracker.database import SessionLocal, engine
 from gym_tracker.email import EmailSendError, send_invite_email
-from gym_tracker.invites import generate_token, hash_token
+from gym_tracker.invites import INVITE_MAX_AGE, generate_token, hash_token
 
 logger = logging.getLogger(__name__)
 
@@ -403,25 +403,37 @@ def terms_of_service(request: Request, db: Session = Depends(get_db)):
 # -------------------------------------------------------------
 # Public invite confirmation (spec 5.6) — no auth dependency
 # -------------------------------------------------------------
-@app.get("/invite/confirm", response_class=HTMLResponse)
-def invite_confirm(request: Request, db: Session = Depends(get_db)):
-    """Consume an invite token: flip the matching pending row to active.
-
-    Idempotent from the user's point of view — an unknown, already-used, or
-    no-longer-pending token renders the 'invalid or already used' page. The
-    page is returned with HTTP 200 (it is a page, not an API).
-    """
+def _find_open_invite(request: Request, db: Session) -> models.User | None:
+    """The pending user this link belongs to, or None if unknown, used or expired."""
     token = request.query_params.get("token", "")
-    row = None
-    if token:
-        row = (
-            db.query(models.User)
-            .filter(
-                models.User.invite_token_hash == hash_token(token),
-                models.User.status == "pending",
-            )
-            .one_or_none()
+    if not token:
+        return None
+    return (
+        db.query(models.User)
+        .filter(
+            models.User.invite_token_hash == hash_token(token),
+            models.User.status == "pending",
+            # A row without invited_at does not match: treat it as expired.
+            models.User.invited_at > datetime.utcnow() - INVITE_MAX_AGE,
         )
+        .one_or_none()
+    )
+
+
+@app.get("/invite/confirm", response_class=HTMLResponse)
+def invite_page(request: Request, db: Session = Depends(get_db)):
+    """Show the Confirm button. Changes nothing: email scanners open links too.
+
+    A bad link still gets HTTP 200 (it is a page, not an API).
+    """
+    name = "invite_confirm.html" if _find_open_invite(request, db) else "invite_invalid.html"
+    return templates.TemplateResponse(request, name, {"current_user": None})
+
+
+@app.post("/invite/confirm", response_class=HTMLResponse)
+def invite_confirm(request: Request, db: Session = Depends(get_db)):
+    """Consume an invite token: flip the matching pending row to active."""
+    row = _find_open_invite(request, db)
     if row is None:
         return templates.TemplateResponse(
             request, "invite_invalid.html", {"current_user": None}

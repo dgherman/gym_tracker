@@ -6,6 +6,9 @@ incoming token and match on the digest.
 """
 import hashlib
 import secrets
+from datetime import timedelta
+
+INVITE_MAX_AGE = timedelta(days=7)
 
 
 def generate_token() -> str:

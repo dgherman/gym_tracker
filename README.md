@@ -10,6 +10,10 @@ Simple gym sessions tracker
 - **Admin Tools**: Manage trainers, packages, and the activity library (categories, metric fields, deactivation).
 
 ## Changelog
+### 2026-12-27 - Safer client invites
+- Invite links stop working after 7 days. Use "Resend invite" to send a new one.
+- Opening an invite link now shows a Confirm button. Before, opening the link was enough, so an email scanner could confirm the account.
+
 ### 2026-12-27 - Docs: remove personal email addresses
 - Planning docs now use placeholder addresses instead of real ones.
 

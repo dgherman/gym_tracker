@@ -330,24 +330,61 @@ def test_migration_enforces_ci_email_uniqueness(tmp_path, monkeypatch):
 def test_confirm_valid_token_activates(client, db_session):
     from gym_tracker.invites import hash_token
     db_session.add(models.User(email="c@x.com", google_sub=None, status="pending",
-                               role="client", invite_token_hash=hash_token("RAW")))
+                               role="client", invite_token_hash=hash_token("RAW"),
+                               invited_at=datetime.utcnow() - timedelta(days=6, hours=23)))
     db_session.commit()
     r = client.get("/invite/confirm?token=RAW")
     assert r.status_code == 200
+    assert '<form method="post">' in r.text
+    # Opening the link, as an email scanner does, must not confirm the account.
+    assert db_session.query(models.User).filter_by(email="c@x.com").one().status == "pending"
+
+    db_session.expire_all()
+    r = client.post("/invite/confirm?token=RAW")
+    assert r.status_code == 200
+    assert "Your account is confirmed" in r.text
     u = db_session.query(models.User).filter_by(email="c@x.com").one()
     assert u.status == "active"
     assert u.confirmed_at is not None
     assert u.invite_token_hash is None
 
 
+@pytest.mark.parametrize("age", [timedelta(days=7, minutes=1), None])
+def test_confirm_expired_invite_is_refused(client, db_session, age):
+    from gym_tracker.invites import hash_token
+    db_session.add(models.User(email="c@x.com", google_sub=None, status="pending",
+                               role="client", invite_token_hash=hash_token("RAW"),
+                               invited_at=age and datetime.utcnow() - age))
+    db_session.commit()
+    for method in ("GET", "POST"):
+        r = client.request(method, "/invite/confirm?token=RAW")
+        assert "expired" in r.text
+        assert "<form" not in r.text
+    db_session.expire_all()
+    assert db_session.query(models.User).filter_by(email="c@x.com").one().status == "pending"
+
+
+def test_resend_makes_an_expired_invite_work_again(admin_client, db_session, no_email):
+    admin_client.post("/api/admin/clients", json={"email": "late@x.com"})
+    u = _one(db_session, "late@x.com")
+    u.invited_at = datetime.utcnow() - timedelta(days=30)
+    db_session.commit()
+    old = no_email[-1][1].split("token=")[1]
+    assert "expired" in admin_client.post(f"/invite/confirm?token={old}").text
+    assert admin_client.post(f"/api/admin/clients/{u.id}/resend").status_code == 200
+    new = no_email[-1][1].split("token=")[1]
+    assert "expired" in admin_client.post(f"/invite/confirm?token={old}").text
+    assert "Your account is confirmed" in admin_client.post(f"/invite/confirm?token={new}").text
+
+
 def test_confirm_unknown_token_shows_invalid(client):
-    r = client.get("/invite/confirm?token=NOPE")
+    r = client.post("/invite/confirm?token=NOPE")
     assert r.status_code in (200, 410)
     assert "invalid" in r.text.lower() or "already" in r.text.lower()
 
 
 def test_confirm_missing_token_shows_invalid(client):
-    r = client.get("/invite/confirm")
+    r = client.post("/invite/confirm")
     assert r.status_code in (200, 410)
     assert "invalid" in r.text.lower() or "already" in r.text.lower()
 
@@ -356,7 +393,7 @@ def test_confirm_reused_token_shows_invalid(client, db_session):
     db_session.add(models.User(email="c@x.com", google_sub=None, status="active",
                                role="client", invite_token_hash=None))
     db_session.commit()
-    r = client.get("/invite/confirm?token=RAW")
+    r = client.post("/invite/confirm?token=RAW")
     assert r.status_code in (200, 410)
     assert "invalid" in r.text.lower() or "already" in r.text.lower()
 
@@ -364,9 +401,10 @@ def test_confirm_reused_token_shows_invalid(client, db_session):
 def test_confirm_disabled_after_issue_shows_invalid(client, db_session):
     from gym_tracker.invites import hash_token
     db_session.add(models.User(email="c@x.com", google_sub=None, status="disabled",
-                               role="client", invite_token_hash=hash_token("RAW")))
+                               role="client", invited_at=datetime.utcnow(),
+                               invite_token_hash=hash_token("RAW")))
     db_session.commit()
-    r = client.get("/invite/confirm?token=RAW")
+    r = client.post("/invite/confirm?token=RAW")
     assert r.status_code in (200, 410)
     u = db_session.query(models.User).filter_by(email="c@x.com").one()
     assert u.status == "disabled"
